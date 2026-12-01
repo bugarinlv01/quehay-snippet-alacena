@@ -22,6 +22,15 @@ create table if not exists public.sesiones (
   t2_clics int,
   t2_clics_minimos int,
   t2_cambios_no_pedidos int,
+  -- Tarea 3: segundo ticket (15 productos), mide aprendizaje
+  t3_segundos numeric,
+  t3_campos_correctos int,
+  t3_campos_total int,
+  t3_precision numeric,
+  t3_productos_correctos int,
+  t3_correcciones int,
+  t3_extras int,
+  mejora_tiempo_por_producto numeric, -- (seg/producto T1 - seg/producto T3) / seg/producto T1
   cumple_hipotesis boolean,
   detalle jsonb
 );

@@ -17,6 +17,25 @@ export const TICKET = [
   { nombre: 'Papel de baño', cantidad: 4, unidad: 'pz', categoria: 'Higiene' },
 ];
 
+// Tarea 3: segunda compra, más larga (mide si mejora con la práctica)
+export const TICKET_T3 = [
+  { nombre: 'Queso panela', cantidad: 400, unidad: 'g', categoria: 'Refri' },
+  { nombre: 'Yogurt', cantidad: 1, unidad: 'L', categoria: 'Refri' },
+  { nombre: 'Jamón', cantidad: 250, unidad: 'g', categoria: 'Refri' },
+  { nombre: 'Mantequilla', cantidad: 1, unidad: 'paquete', categoria: 'Refri' },
+  { nombre: 'Carne molida', cantidad: 1, unidad: 'kg', categoria: 'Congelador' },
+  { nombre: 'Helado', cantidad: 1, unidad: 'L', categoria: 'Congelador' },
+  { nombre: 'Frijoles', cantidad: 1, unidad: 'kg', categoria: 'Alacena' },
+  { nombre: 'Espagueti', cantidad: 3, unidad: 'paquete', categoria: 'Alacena' },
+  { nombre: 'Aceite', cantidad: 1, unidad: 'botella', categoria: 'Alacena' },
+  { nombre: 'Plátanos', cantidad: 1, unidad: 'kg', categoria: 'Frutas y verduras' },
+  { nombre: 'Cebolla', cantidad: 3, unidad: 'pz', categoria: 'Frutas y verduras' },
+  { nombre: 'Limones', cantidad: 0.5, unidad: 'kg', categoria: 'Frutas y verduras' },
+  { nombre: 'Detergente', cantidad: 1, unidad: 'bolsa', categoria: 'Limpieza' },
+  { nombre: 'Jabón para trastes', cantidad: 1, unidad: 'botella', categoria: 'Limpieza' },
+  { nombre: 'Pasta de dientes', cantidad: 2, unidad: 'pz', categoria: 'Higiene' },
+];
+
 // Tarea 2: parte del inventario correcto del ticket y pide estos cambios
 export const SITUACION_T2 = [
   'Usaste 4 huevos para el desayuno.',
@@ -45,10 +64,10 @@ export function coincide(a, b) {
 
 const igual = (a, b) => Math.abs(Number(a) - Number(b)) < 0.001;
 
-// Califica la tarea 1 a partir del inventario final del participante
-export function calificarT1(inventario) {
+// Califica una tarea de registro (1 o 3) a partir del inventario final del participante
+export function calificarT1(inventario, ticket = TICKET) {
   const usados = new Set();
-  const porProducto = TICKET.map((t) => {
+  const porProducto = ticket.map((t) => {
     const it = inventario.find((i) => !usados.has(i.id) && coincide(i.nombre, t.nombre));
     if (it) usados.add(it.id);
     const campos = {
@@ -64,8 +83,8 @@ export function calificarT1(inventario) {
   return {
     porProducto,
     camposCorrectos,
-    camposTotal: TICKET.length * 4,
-    precision: camposCorrectos / (TICKET.length * 4),
+    camposTotal: ticket.length * 4,
+    precision: camposCorrectos / (ticket.length * 4),
     productosCorrectos: porProducto.filter((p) => p.puntos === 4).length,
     extras: inventario.filter((i) => !usados.has(i.id)).map((i) => i.nombre),
   };

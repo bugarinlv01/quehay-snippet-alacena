@@ -2,7 +2,7 @@
 import { VERSION } from './config.js';
 import * as db from './db.js';
 import {
-  TICKET, SITUACION_T2, CATEGORIAS, UNIDADES, CLICS_MINIMOS_T2,
+  TICKET, TICKET_T3, SITUACION_T2, CATEGORIAS, UNIDADES, CLICS_MINIMOS_T2,
   META_SEGUNDOS_T1, META_PRECISION_T1, META_ACIERTOS_T2, norm, calificarT1, calificarT2,
 } from './experimento.js';
 import { renderReporteIndividual, renderReporteComparativo } from './reporte.js';
@@ -34,6 +34,7 @@ async function render() {
   if (path === 'resultado') return renderReporteIndividual(view, params.get('s'));
   if (S?.fase === 't1') return vistaT1();
   if (S?.fase === 't2') return vistaT2();
+  if (S?.fase === 't3') return vistaT3();
   return vistaInicio();
 }
 window.addEventListener('hashchange', render);
@@ -42,7 +43,7 @@ window.addEventListener('hashchange', render);
 function vistaInicio() {
   view.innerHTML = `
     <h2>Prueba: Mi alacena</h2>
-    <p class="sub">Parte de la app <strong>QuéHay</strong>. Vas a registrar una compra y luego actualizar tu inventario. Dura unos 10 minutos.</p>
+    <p class="sub">Parte de la app <strong>QuéHay</strong>. Vas a registrar compras y actualizar tu inventario. Son 3 tareas cortas; dura unos 10 a 15 minutos.</p>
 
     <div class="card">
       <strong>Antes de empezar</strong>
@@ -103,18 +104,12 @@ function vistaInicio() {
 // ---------------- Tarea 1 ----------------
 function vistaT1() {
   view.innerHTML = `
-    <div class="pill">Tarea 1 de 2</div>
+    <div class="pill">Tarea 1 de 3</div>
     <h2>Registra tu compra</h2>
     <p class="sub">Acabas de llegar del súper con este ticket. <strong>Registra los 10 productos en Mi alacena</strong>
     con su cantidad, unidad y lugar donde lo guardas. Cuando termines, toca "Terminé".</p>
 
-    <div class="card ticket">
-      <div class="meta" style="font-weight:700;margin-bottom:6px">🧾 Ticket de compra</div>
-      <table>
-        <thead><tr><th>Producto</th><th>Cantidad</th><th>Dónde se guarda</th></tr></thead>
-        <tbody>${TICKET.map((t) => `<tr><td>${esc(t.nombre)}</td><td>${fmt(t.cantidad)} ${esc(t.unidad)}</td><td>${esc(t.categoria)}</td></tr>`).join('')}</tbody>
-      </table>
-    </div>
+    ${ticketHTML(TICKET)}
 
     ${formulario()}
     <h3>Mi alacena <span id="contador"></span></h3>
@@ -141,6 +136,17 @@ function vistaT1() {
     }).catch(console.error);
     iniciarT2();
   });
+}
+
+function ticketHTML(ticket) {
+  return `
+    <div class="card ticket">
+      <div class="meta" style="font-weight:700;margin-bottom:6px">🧾 Ticket de compra</div>
+      <table>
+        <thead><tr><th>Producto</th><th>Cantidad</th><th>Dónde se guarda</th></tr></thead>
+        <tbody>${ticket.map((t) => `<tr><td>${esc(t.nombre)}</td><td>${fmt(t.cantidad)} ${esc(t.unidad)}</td><td>${esc(t.categoria)}</td></tr>`).join('')}</tbody>
+      </table>
+    </div>`;
 }
 
 function formulario() {
@@ -215,8 +221,8 @@ function pintarInventario({ fase }) {
     if (act === 'mas') it.cantidad += 1;
     if (act === 'menos') it.cantidad = Math.max(0, it.cantidad - 1);
     if (act === 'borrar') S.inventario = S.inventario.filter((x) => x.id !== id);
-    if (fase === 't1') S.t1.correcciones += 1;
-    else S.t2.clics += 1;
+    if (fase === 't2') S.t2.clics += 1;
+    else S[fase].correcciones += 1;
     db.registrarEvento(S.id, act, { producto: it.nombre, antes, despues: act === 'borrar' ? null : it.cantidad, fase });
     pintarInventario({ fase });
   }));
@@ -234,7 +240,7 @@ function iniciarT2() {
 
 function vistaT2() {
   view.innerHTML = `
-    <div class="pill">Tarea 2 de 2</div>
+    <div class="pill">Tarea 2 de 3</div>
     <h2>Actualiza tu inventario</h2>
     <p class="sub">Pasaron unos días. Esta es tu alacena ahora. <strong>Actualízala para que refleje lo que pasó:</strong></p>
     <div class="card"><ol class="steps">${SITUACION_T2.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>
@@ -249,20 +255,69 @@ function vistaT2() {
     const seg = (Date.now() - S.t2.inicio) / 1000;
     const r2 = calificarT2(S.t2.inicial, S.inventario);
     const r1 = S.t1.resultado;
-    const cumple = r1.seg <= META_SEGUNDOS_T1 && r1.precision >= META_PRECISION_T1 && r2.aciertos >= META_ACIERTOS_T2;
+    S.t2.resultado = { seg, ...r2 };
     db.registrarEvento(S.id, 'fin_t2', { segundos: seg, inventario: S.inventario });
+    await db.actualizarSesion(S.id, {
+      t2_segundos: Math.round(seg * 10) / 10,
+      t2_aciertos: r2.aciertos, t2_total: r2.total,
+      t2_clics: S.t2.clics, t2_clics_minimos: CLICS_MINIMOS_T2,
+      t2_cambios_no_pedidos: r2.noPedidos.length,
+    }).catch(console.error);
+    iniciarT3();
+  });
+}
+
+// ---------------- Tarea 3 ----------------
+function iniciarT3() {
+  S.inventario = [];
+  S.t3 = { inicio: Date.now(), correcciones: 0 };
+  S.fase = 't3';
+  db.registrarEvento(S.id, 'inicio_t3');
+  vistaT3();
+}
+
+function vistaT3() {
+  view.innerHTML = `
+    <div class="pill">Tarea 3 de 3</div>
+    <h2>Registra otra compra</h2>
+    <p class="sub">Ahora te tocó hacer la despensa de la casa de tu familia, que está vacía. <strong>Registra los ${TICKET_T3.length} productos de este ticket</strong>
+    con su cantidad, unidad y lugar. Cuando termines, toca "Terminé".</p>
+    ${ticketHTML(TICKET_T3)}
+    ${formulario()}
+    <h3>Mi alacena <span id="contador"></span></h3>
+    <div id="inv"></div>
+    <div class="actions"><button class="btn" id="fin-t3">Terminé la tarea 3</button></div>
+  `;
+  conectarFormulario();
+  pintarInventario({ fase: 't3' });
+
+  view.querySelector('#fin-t3').addEventListener('click', async (e) => {
+    if (S.inventario.length < TICKET_T3.length &&
+      !confirm(`Llevas ${S.inventario.length} de ${TICKET_T3.length} productos. ¿Seguro que terminaste?`)) return;
+    e.target.disabled = true; e.target.textContent = 'Guardando resultados…';
+    const seg = (Date.now() - S.t3.inicio) / 1000;
+    const r3 = calificarT1(S.inventario, TICKET_T3);
+    const r1 = S.t1.resultado;
+    const r2 = S.t2.resultado;
+    const cumple = r1.seg <= META_SEGUNDOS_T1 && r1.precision >= META_PRECISION_T1 && r2.aciertos >= META_ACIERTOS_T2;
+    const spp1 = r1.seg / TICKET.length;
+    const spp3 = seg / TICKET_T3.length;
+    db.registrarEvento(S.id, 'fin_t3', { segundos: seg, inventario: S.inventario });
     try {
       await db.actualizarSesion(S.id, {
-        t2_segundos: Math.round(seg * 10) / 10,
-        t2_aciertos: r2.aciertos, t2_total: r2.total,
-        t2_clics: S.t2.clics, t2_clics_minimos: CLICS_MINIMOS_T2,
-        t2_cambios_no_pedidos: r2.noPedidos.length,
+        t3_segundos: Math.round(seg * 10) / 10,
+        t3_campos_correctos: r3.camposCorrectos, t3_campos_total: r3.camposTotal,
+        t3_precision: Math.round(r3.precision * 1000) / 1000,
+        t3_productos_correctos: r3.productosCorrectos,
+        t3_correcciones: S.t3.correcciones, t3_extras: r3.extras.length,
+        mejora_tiempo_por_producto: Math.round(((spp1 - spp3) / spp1) * 1000) / 1000,
         cumple_hipotesis: cumple,
         completada: true,
         fin: new Date().toISOString(),
         detalle: {
           t1_por_producto: r1.porProducto, t1_extras: r1.extras,
           t2_por_cambio: r2.porCambio, t2_no_pedidos: r2.noPedidos,
+          t3_por_producto: r3.porProducto, t3_extras: r3.extras,
         },
       });
       const id = S.id;
